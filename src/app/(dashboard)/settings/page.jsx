@@ -30,7 +30,7 @@ export default function SettingsPage() {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   async function handleSave() {
-    const nums = { opening_balance: form.opening_balance, credit_days: form.credit_days, low_cash_threshold: form.low_cash_threshold, overtime_rate: form.overtime_rate, salary_days_per_month: form.salary_days_per_month };
+    const nums = { opening_balance: form.opening_balance, credit_days: form.credit_days, low_cash_threshold: form.low_cash_threshold, overtime_rate: form.overtime_rate, salary_days_per_month: form.salary_days_per_month, late_grace_minutes: form.late_grace_minutes };
     for (const [k, v] of Object.entries(nums)) {
       if (v === "" || !Number.isFinite(Number(v))) return toast.error("Please enter valid numbers in the finance settings.");
     }
@@ -46,6 +46,7 @@ export default function SettingsPage() {
         week_starts_on: Number(form.week_starts_on),
         overtime_rate: Number(form.overtime_rate),
         salary_days_per_month: Math.round(Number(form.salary_days_per_month)),
+        late_grace_minutes: Math.max(0, Math.round(Number(form.late_grace_minutes))),
       });
       toast.success("Settings saved");
     } catch (err) {
@@ -116,12 +117,17 @@ export default function SettingsPage() {
           <div>
             <Label>Overtime pay per extra shift</Label>
             <Input type="number" min="0" step="0.01" value={form.overtime_rate} onChange={set("overtime_rate")} />
-            <p className="mt-1 text-xs text-steel-400">Paid when a worker covers a second shift on the same date.</p>
+            <p className="mt-1 text-xs text-steel-400">Paid when a worker covers a second shift on the same date, or is entered as both Worker 1 and Worker 2 on one entry.</p>
           </div>
           <div>
             <Label>Days per month for daily rate</Label>
             <Input type="number" min="1" max="31" step="1" value={form.salary_days_per_month} onChange={set("salary_days_per_month")} />
             <p className="mt-1 text-xs text-steel-400">Monthly salary ÷ this = pay per present day.</p>
+          </div>
+          <div>
+            <Label>Late after (minutes)</Label>
+            <Input type="number" min="0" max="240" step="1" value={form.late_grace_minutes} onChange={set("late_grace_minutes")} />
+            <p className="mt-1 text-xs text-steel-400">Arriving more than this long after the shift start is marked late on worker profiles.</p>
           </div>
         </CardBody>
       </Card>

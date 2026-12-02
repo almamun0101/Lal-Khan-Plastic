@@ -1,18 +1,19 @@
 "use client";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Pencil, Trash2, ArrowRight } from "lucide-react";
+import { Plus, Pencil, Trash2, ArrowRight, Timer } from "lucide-react";
 import { toast } from "sonner";
 import { useCollection } from "@/hooks/useCollection";
 import { useData } from "@/contexts/DataContext";
 import { useSettings } from "@/contexts/SettingsContext";
 import { createDoc, updateDocById, deleteDocById, newId, notifySaved, errorMessage } from "@/lib/firestore-service";
 import { workerSchema } from "@/lib/schemas";
-import { dailyRate } from "@/lib/payroll";
-import { formatCurrency, formatDate } from "@/lib/utils";
-import { Card, CardBody } from "@/components/ui/Card";
+import { dailyRate, lateRanking } from "@/lib/payroll";
+import { Badge } from "@/components/ui/Badge";
+import { addDays, formatCurrency, formatDate, formatMinutes } from "@/lib/utils";
+import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input, Label } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
@@ -26,6 +27,7 @@ function WorkersPage() {
   const { settings } = useSettings();
   const { today } = useData();
   const { data: workers, loading } = useCollection("workers");
+  const { data: logs } = useCollection("production_logs");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingWorker, setEditingWorker] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -72,6 +74,12 @@ function WorkersPage() {
     }
   }
 
+  // Who comes late most (last 30 days). Only people with recorded arrival times are ranked.
+  const since = today ? addDays(today, -30) : "";
+  const lateRows = useMemo(() => lateRanking({ workers: workers.filter((w) => w.status === "active"), logs, settings, sinceDate: since }), [workers, logs, settings, since]);
+  const lateById = useMemo(() => new Map(lateRows.map((r) => [r.worker.id, r])), [lateRows]);
+  const ranked = lateRows.filter((r) => r.recorded > 0);
+
   const preview = dailyRate({ salary_type: salaryType, salary_amount: salaryAmount }, settings);
 
   return (
@@ -85,6 +93,67 @@ function WorkersPage() {
       </div>
 
       <Card>
+        <CardHeader>
+          <CardTitle><span className="inline-flex items-center gap-2"><Timer className="h-4 w-4 text-instrument-500" /> Who comes late (last 30 days)</span></CardTitle>
+          <span className="text-xs text-steel-400">Late = more than {settings.late_grace_minutes} min after shift start</span>
+        </CardHeader>
+        <CardBody>
+          {ranked.length === 0 ? (
+            <p className="text-sm text-steel-400">No arrival times recorded yet. Pick "Arrived at" for each worker on the <Link href="/production" className="text-instrument-600 underline dark:text-gauge-300">Production Count</Link> page.</p>
+          ) : (
+            <ol className="divide-y divide-steel-100 dark:divide-steel-700">
+              {ranked.map((r, i) => (
+                <li key={r.worker.id}>
+                  <Link href={`/workers/${r.worker.id}`} className="flex items-center gap-3 py-2.5 hover:bg-steel-50/60 dark:hover:bg-steel-900/40">
+                    <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${r.late > 0 && i === 0 ? "bg-danger/10 text-danger" : "bg-steel-100 text-steel-500 dark:bg-steel-700 dark:text-steel-300"}`}>{i + 1}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium">{r.worker.name}</span>
+                      <span className="block text-xs text-steel-400">{r.recorded} recorded · on time {r.onTimePct}%</span>
+                    </span>
+                    <span className="text-right">
+                      <span className={`block font-mono text-sm font-semibold ${r.late > 0 ? "text-danger" : "text-ok"}`}>{r.late} late</span>
+                      <span className="block text-xs text-steel-400">{r.late ? `avg ${formatMinutes(r.avgLate)}` : "never late"}</span>
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ol>
+          )}
+        </CardBody>
+      </Card>
+
+      {/* Phones: one card per worker */}
+      <div className="grid grid-cols-1 gap-3 md:hidden">
+        {loading && <p className="text-sm text-steel-400">Loading…</p>}
+        {!loading && workers.map((w) => {
+          const l = lateById.get(w.id);
+          return (
+            <Card key={w.id}>
+              <CardBody className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <Link href={`/workers/${w.id}`} className="min-w-0">
+                    <p className="truncate font-display text-base font-semibold text-instrument-600 dark:text-gauge-300">{w.name}</p>
+                    <p className="text-xs text-steel-500">{w.phone || "No phone"} · {w.joining_date ? `Joined ${formatDate(w.joining_date)}` : "Joining date not set"}</p>
+                  </Link>
+                  <Badge tone={w.status === "active" ? "green" : "gray"}>{w.status}</Badge>
+                </div>
+                <div className="grid grid-cols-2 gap-2 text-sm">
+                  <div><p className="text-[11px] uppercase tracking-wide text-steel-400">Salary</p><p className="font-mono">{w.salary_amount ? <>{formatCurrency(w.salary_amount, settings.currency)}<span className="text-xs text-steel-400">{w.salary_type === "daily" ? " /day" : " /month"}</span></> : "Not set"}</p></div>
+                  <div><p className="text-[11px] uppercase tracking-wide text-steel-400">Late (30d)</p><p className={`font-mono ${l?.late ? "text-danger" : ""}`}>{l?.recorded ? `${l.late} of ${l.recorded}` : "—"}</p></div>
+                </div>
+                <div className="flex gap-2">
+                  <Link href={`/workers/${w.id}`} className="flex-1"><Button variant="secondary" size="sm" className="w-full">Open profile <ArrowRight className="h-4 w-4" /></Button></Link>
+                  <Button variant="secondary" size="sm" onClick={() => openEdit(w)} aria-label="Edit"><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="secondary" size="sm" onClick={() => setDeleting(w)} aria-label="Delete"><Trash2 className="h-4 w-4 text-danger" /></Button>
+                </div>
+              </CardBody>
+            </Card>
+          );
+        })}
+        {!loading && workers.length === 0 && <p className="py-8 text-center text-sm text-steel-400">No workers yet. Add your first one.</p>}
+      </div>
+
+      <Card className="hidden md:block">
         <CardBody className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-steel-50 text-left text-xs uppercase tracking-wide text-steel-400 dark:bg-steel-900">
@@ -94,12 +163,13 @@ function WorkersPage() {
                 <th className="px-4 py-3">Joined</th>
                 <th className="px-4 py-3 text-right">Salary</th>
                 <th className="px-4 py-3 text-right">Per day</th>
+                <th className="px-4 py-3 text-right">Late (30d)</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody>
-              {loading && Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} cols={7} />)}
+              {loading && Array.from({ length: 4 }).map((_, i) => <SkeletonRow key={i} cols={8} />)}
               {!loading && workers.map((w) => (
                 <tr key={w.id} className="border-t border-steel-100 dark:border-steel-700">
                   <td className="px-4 py-3 font-medium text-steel-700 dark:text-steel-200">{w.name}</td>
@@ -107,6 +177,7 @@ function WorkersPage() {
                   <td className="px-4 py-3 whitespace-nowrap">{w.joining_date ? formatDate(w.joining_date) : <span className="text-gauge-600">Not set</span>}</td>
                   <td className="px-4 py-3 text-right font-mono">{w.salary_amount ? <>{formatCurrency(w.salary_amount, settings.currency)}<span className="text-xs text-steel-400">{w.salary_type === "daily" ? " /day" : " /month"}</span></> : <span className="text-gauge-600">Not set</span>}</td>
                   <td className="px-4 py-3 text-right font-mono">{formatCurrency(dailyRate(w, settings), settings.currency)}</td>
+                  <td className={`px-4 py-3 text-right font-mono ${lateById.get(w.id)?.late ? "font-semibold text-danger" : "text-steel-400"}`}>{lateById.get(w.id)?.recorded ? `${lateById.get(w.id).late} of ${lateById.get(w.id).recorded}` : "—"}</td>
                   <td className="px-4 py-3">
                     <span className={"rounded-full px-2 py-0.5 text-xs font-semibold " + (w.status === "active" ? "bg-ok/10 text-ok" : "bg-steel-200 text-steel-600 dark:bg-steel-700")}>{w.status}</span>
                   </td>
@@ -119,7 +190,7 @@ function WorkersPage() {
                   </td>
                 </tr>
               ))}
-              {!loading && workers.length === 0 && <tr><td colSpan={7} className="px-4 py-10 text-center text-steel-400">No workers yet. Add your first one.</td></tr>}
+              {!loading && workers.length === 0 && <tr><td colSpan={8} className="px-4 py-10 text-center text-steel-400">No workers yet. Add your first one.</td></tr>}
             </tbody>
           </table>
         </CardBody>
@@ -156,7 +227,7 @@ function WorkersPage() {
           </div>
           <p className="rounded-lg bg-steel-50 px-3 py-2 text-xs text-steel-500 dark:bg-steel-900 dark:text-steel-400">
             Pay per present day: <strong className="font-mono">{formatCurrency(preview, settings.currency)}</strong>
-            {salaryType === "monthly" && <> (monthly salary ÷ {settings.salary_days_per_month} days)</>}. A day counts as present when the worker is on a production duty. Covering an extra shift on the same date is overtime at {formatCurrency(settings.overtime_rate, settings.currency)}.
+            {salaryType === "monthly" && <> (monthly salary ÷ {settings.salary_days_per_month} days)</>}. A day counts as present when the worker is on a production duty. Covering an extra shift on the same date, or being entered as both Worker 1 and Worker 2, is overtime at {formatCurrency(settings.overtime_rate, settings.currency)}.
           </p>
           <div>
             <Label>Status</Label>

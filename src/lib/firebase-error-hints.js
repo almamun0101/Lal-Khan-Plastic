@@ -3,7 +3,7 @@
 // page and the save-error toasts so the message is consistent everywhere.
 export const FIREBASE_ERROR_HINTS = {
   "permission-denied":
-    "Firestore rejected this request. First confirm that you are signed in, then publish this project's firestore.rules to the SAME Firebase project configured in the deployment (factory-7faaa). The current rules include activity_log read access for signed-in users. Firebase Console → select factory-7faaa → Firestore Database → Rules → paste firestore.rules → Publish. If the rules already match, check that this deployment's NEXT_PUBLIC_FIREBASE_PROJECT_ID is factory-7faaa and sign out/in again.",
+    "Firestore rejected this request. Confirm that you are signed in, then publish this project's firestore.rules to the SAME Firebase project used by the deployment (factory-7faaa). The rules grant signed-in access to facilities, facility_bills, and facility_payments. Firebase Console → select factory-7faaa → Firestore Database → Rules → paste the complete firestore.rules file → Publish. If the rules already match, set NEXT_PUBLIC_FIREBASE_PROJECT_ID=factory-7faaa in the hosting environment, redeploy, then sign out and back in.",
   "not-found":
     "This Firestore database doesn't exist yet. In the Firebase console: Build → Firestore Database → Create database.",
   unavailable:

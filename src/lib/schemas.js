@@ -15,19 +15,21 @@ const productionLineItemSchema = z.object({
   reset: z.boolean().optional(), // counter was reset / replaced, so this reading starts from 0
 });
 
-const productionEntrySchema = z
-  .object({
-    date: z.string().min(1, "Date is required"),
-    shift: z.enum(["day", "night"]),
-    machine_id: z.string().min(1, "Select a machine"),
-    worker1_id: z.string().min(1, "Select worker 1"),
-    worker2_id: z.string().min(1, "Select worker 2"),
-    items: z.array(productionLineItemSchema).min(1, "Add at least one product"),
-  })
-  .refine((data) => data.worker1_id !== data.worker2_id, {
-    message: "Worker 1 and Worker 2 must be different",
-    path: ["worker2_id"],
-  });
+const timeOfDay = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Pick a valid time").or(z.literal("")).optional();
+
+// Worker 1 and Worker 2 MAY be the same person: that means one worker filled both
+// slots (a full 12 hours plus overtime), and payroll pays the extra slot as overtime.
+// worker1_in / worker2_in = the time each one actually arrived (optional, "HH:MM").
+const productionEntrySchema = z.object({
+  date: z.string().min(1, "Date is required"),
+  shift: z.enum(["day", "night"]),
+  machine_id: z.string().min(1, "Select a machine"),
+  worker1_id: z.string().min(1, "Select worker 1"),
+  worker2_id: z.string().min(1, "Select worker 2"),
+  worker1_in: timeOfDay,
+  worker2_in: timeOfDay,
+  items: z.array(productionLineItemSchema).min(1, "Add at least one product"),
+});
 
 const workerSchema = z.object({
   name: z.string().trim().min(1, "Name is required"),
@@ -45,6 +47,46 @@ const staffPaymentSchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a valid date"),
   method: z.enum(["cash", "bkash", "bank", "other"]),
   note: z.string().optional(),
+});
+
+const facilitySchema = z.object({
+  name: z.string().min(1, "Name is required"),
+  type: z.enum(["factory_rent", "godown", "staff_room", "electricity", "other"]),
+  provider: z.string().optional(), // landlord / electricity office
+  phone: z.string().optional(),
+  monthly_amount: money("Monthly amount").optional().or(z.literal("")),
+  due_day: z.coerce.number().int().min(1, "1 to 28").max(28, "1 to 28").optional().or(z.literal("")),
+  deposit: money("Deposit").optional().or(z.literal("")),
+  start_date: optionalDate,
+  meter_no: z.string().optional(),
+  demand_charge: money("Demand charge").optional().or(z.literal("")),
+  meter_charge: money("Meter charge").optional().or(z.literal("")),
+  status: z.enum(["active", "inactive"]),
+  notes: z.string().optional(),
+});
+
+const facilityBillSchema = z.object({
+  facility_id: z.string().min(1, "Select a place"),
+  date: isoDate,
+  amount: z.coerce.number({ invalid_type_error: "Enter an amount" }).positive("Must be greater than 0").max(1e9, "That looks too large"),
+  demand_charge: money("Demand charge").optional().or(z.literal("")),
+  meter_charge: money("Meter charge").optional().or(z.literal("")),
+  units: money("Units").optional().or(z.literal("")),
+  source: z.enum(["local", "official"]).optional(),
+  paid_by: z.string().optional(),
+  paid_now: z.boolean().optional(),
+  method: z.enum(["cash", "bkash", "bank", "other"]).optional(),
+  note: z.string().optional(),
+});
+
+const facilityPaymentSchema = z.object({
+  facility_id: z.string().min(1, "Select a place"),
+  bill_id: z.string().optional(),
+  amount: z.coerce.number({ invalid_type_error: "Enter an amount" }).positive("Must be greater than 0").max(1e9, "That looks too large"),
+  date: isoDate,
+  method: z.enum(["cash", "bkash", "bank", "other"]),
+  reference: z.string().optional(),
+  notes: z.string().optional(),
 });
 
 const machineSchema = z.object({
@@ -157,5 +199,8 @@ export {
   productionEntrySchema,
   productionLineItemSchema,
   staffPaymentSchema,
+  facilitySchema,
+  facilityBillSchema,
+  facilityPaymentSchema,
   workerSchema,
 };

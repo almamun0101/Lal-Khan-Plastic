@@ -5,9 +5,13 @@
 //   * A worker is PRESENT on a date when they are named (Worker 1 or Worker 2)
 //     on at least one production entry that date. Present = one day of pay.
 //   * Each date has two shifts: day (9am–9pm) and night (9pm–9am, belongs to the
-//     date it started). If the same worker covers BOTH shifts on one date (e.g.
-//     because a colleague didn't come), the extra shift is OVERTIME, paid at the
-//     overtime rate (Settings, default 300 per extra shift).
+//     date it started). Overtime (Settings, default 300 per extra shift) is paid when:
+//       - the same worker covers BOTH shifts on one date (a colleague didn't come), or
+//       - the same worker is entered as BOTH Worker 1 and Worker 2 on one entry
+//         (they did a full 12 hours and then stayed on for the other slot).
+//     Each extra "slot" beyond the first on a date is one overtime shift.
+//   * Arrival time (optional, per worker per entry) is compared with the shift
+//     start to show who comes late (see lateMinutes / attendanceStats).
 //   * Daily rate = monthly salary ÷ days-per-month (Settings, default 30), or the
 //     per-day amount if the worker is set up as "per day".
 //   * Days before the worker's joining date are ignored.
@@ -34,18 +38,22 @@ export function overtimeRate(settings = {}) {
   return v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? 300 : Math.max(0, Number(v));
 }
 
-// workerId -> Map(date -> Set(shift))
+// workerId -> Map(date -> Map(shift -> slots))
+// "slots" is 1 normally and 2 when the same person fills both Worker 1 and
+// Worker 2 on an entry for that shift (a full shift plus overtime).
 export function buildDuty(logs = []) {
   const duty = new Map();
   for (const l of logs) {
     if (!l?.date) continue;
     const shift = l.shift === "night" ? "night" : "day";
+    const doubled = !!l.worker1_id && l.worker1_id === l.worker2_id;
     for (const id of new Set([l.worker1_id, l.worker2_id])) {
       if (!id) continue;
       if (!duty.has(id)) duty.set(id, new Map());
       const byDate = duty.get(id);
-      if (!byDate.has(l.date)) byDate.set(l.date, new Set());
-      byDate.get(l.date).add(shift);
+      if (!byDate.has(l.date)) byDate.set(l.date, new Map());
+      const byShift = byDate.get(l.date);
+      byShift.set(shift, Math.max(byShift.get(shift) ?? 0, doubled ? 2 : 1));
     }
   }
   return duty;
@@ -57,12 +65,16 @@ export function workerDays(worker, dutyByDate = new Map(), settings = {}) {
   const ot = overtimeRate(settings);
   const join = worker?.joining_date || "";
   const out = [];
-  for (const [date, shifts] of dutyByDate) {
+  for (const [date, byShift] of dutyByDate) {
     if (join && date < join) continue;
-    const extra = Math.max(0, shifts.size - 1);
+    const shifts = [...byShift.keys()].sort();
+    const slots = [...byShift.values()].reduce((a, b) => a + b, 0);
+    const extra = Math.max(0, slots - 1);
+    const doubledShifts = shifts.filter((s) => byShift.get(s) > 1);
     out.push({
       date,
-      shifts: [...shifts].sort(),
+      shifts,
+      doubled: doubledShifts, // shifts where the person filled both Worker 1 and Worker 2
       ot: extra,
       basic: rate,
       otPay: round2(extra * ot),
@@ -70,6 +82,88 @@ export function workerDays(worker, dutyByDate = new Map(), settings = {}) {
     });
   }
   return out.sort((a, b) => (a.date < b.date ? -1 : 1));
+}
+
+// ---------------------------------------------------------------------------
+// Arrival / lateness
+// ---------------------------------------------------------------------------
+const toMin = (t) => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const mi = Number(m[2]);
+  return h > 23 || mi > 59 ? null : h * 60 + mi;
+};
+
+export function lateGrace(settings = {}) {
+  const v = Number(settings.late_grace_minutes);
+  return Number.isFinite(v) && settings.late_grace_minutes !== "" && settings.late_grace_minutes != null ? Math.max(0, v) : 10;
+}
+
+export function shiftStartMinutes(shift, settings = {}) {
+  const fallback = shift === "night" ? 21 * 60 : 9 * 60;
+  return toMin(shift === "night" ? settings.night_shift_start : settings.day_shift_start) ?? fallback;
+}
+
+/**
+ * Signed minutes between the arrival time and the shift start:
+ * +25 = 25 minutes late, -10 = 10 minutes early. null when no valid time.
+ * Handles the night shift crossing midnight (arriving 00:30 for a 21:00 start = 210 late).
+ */
+export function lateMinutes(shift, time, settings = {}) {
+  const arrived = toMin(time);
+  if (arrived === null) return null;
+  let d = (((arrived - shiftStartMinutes(shift, settings)) % 1440) + 1440) % 1440;
+  if (d > 720) d -= 1440;
+  return d;
+}
+
+/** workerId -> arrival records (newest first), one per date+shift (earliest arrival wins). */
+export function buildArrivals(logs = [], settings = {}) {
+  const byWorker = new Map();
+  for (const l of logs) {
+    if (!l?.date) continue;
+    const shift = l.shift === "night" ? "night" : "day";
+    for (const slot of [1, 2]) {
+      const id = l[`worker${slot}_id`];
+      const time = l[`worker${slot}_in`];
+      if (!id || !time) continue;
+      const mins = lateMinutes(shift, time, settings);
+      if (mins === null) continue;
+      if (!byWorker.has(id)) byWorker.set(id, new Map());
+      const key = `${l.date}|${shift}`;
+      const prev = byWorker.get(id).get(key);
+      if (!prev || mins < prev.mins) byWorker.get(id).set(key, { date: l.date, shift, time, mins, machine_id: l.machine_id, log_id: l.id });
+    }
+  }
+  const out = new Map();
+  byWorker.forEach((m, id) => out.set(id, [...m.values()].sort((a, b) => (a.date === b.date ? (a.shift < b.shift ? 1 : -1) : a.date < b.date ? 1 : -1))));
+  return out;
+}
+
+/** Punctuality summary for a list of arrival records. */
+export function attendanceStats(records = [], settings = {}, sinceDate = "") {
+  const grace = lateGrace(settings);
+  const rows = sinceDate ? records.filter((r) => r.date >= sinceDate) : records;
+  const lateRows = rows.filter((r) => r.mins > grace);
+  const lateTotal = lateRows.reduce((s, r) => s + r.mins, 0);
+  return {
+    recorded: rows.length,
+    late: lateRows.length,
+    onTime: rows.length - lateRows.length,
+    onTimePct: rows.length ? Math.round(((rows.length - lateRows.length) / rows.length) * 100) : null,
+    avgLate: lateRows.length ? Math.round(lateTotal / lateRows.length) : 0,
+    totalLate: lateTotal,
+    maxLate: lateRows.reduce((m, r) => Math.max(m, r.mins), 0),
+  };
+}
+
+/** Everyone ranked by how often / how long they come late (most late first). */
+export function lateRanking({ workers = [], logs = [], settings = {}, sinceDate = "" }) {
+  const arrivals = buildArrivals(logs, settings);
+  return workers
+    .map((worker) => ({ worker, ...attendanceStats(arrivals.get(worker.id) ?? [], settings, sinceDate) }))
+    .sort((a, b) => b.late - a.late || b.totalLate - a.totalLate || String(a.worker.name).localeCompare(String(b.worker.name)));
 }
 
 const monthOf = (d) => String(d ?? "").slice(0, 7);

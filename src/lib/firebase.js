@@ -12,13 +12,20 @@ import {
 // (e.g. they were never added in Netlify). We use a placeholder key so the
 // build can still finish; the login page and the app shell then show a clear
 // "configuration missing" notice instead of a blank screen.
-const firebaseConfigMissing =
-  !process.env.NEXT_PUBLIC_FIREBASE_API_KEY || !process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
+// The repository and Firestore rules are maintained for this Firebase project.
+// If the hosting provider omits PROJECT_ID, keep the app pointed at the intended
+// project rather than silently creating a "missing-project-id" configuration.
+export const EXPECTED_FIREBASE_PROJECT_ID = "factory-7faaa";
+const configuredProjectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || EXPECTED_FIREBASE_PROJECT_ID;
+export const firebaseProjectMismatch = configuredProjectId !== EXPECTED_FIREBASE_PROJECT_ID;
+export const firebaseProjectId = configuredProjectId;
+
+const firebaseConfigMissing = !process.env.NEXT_PUBLIC_FIREBASE_API_KEY;
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "missing-api-key",
   authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "missing-project-id",
+  projectId: configuredProjectId,
   storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET,
   messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID,
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,

@@ -18,6 +18,39 @@ body {
   @apply bg-gauge-200 text-steel-900;
 }
 
+/* Number boxes: no tiny spinner arrows eating the width, and the whole value is
+   selected on focus (see onFocus in forms) so typing replaces the 0. */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Phones: 16px text stops iOS zooming into a field on focus, and taller
+   controls are easier to hit with a thumb. */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+  button { min-height: 40px; }
+}
+
+/* Anything that must scroll sideways on small screens (tables) */
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Safe areas for notched phones */
+main { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+
 /* Visible keyboard focus ring app-wide */
 :focus-visible {
   outline: 2px solid #F5A623;

@@ -65,11 +65,11 @@ npm test                               # finance unit tests
 ### Firebase (one time)
 1. Authentication → Sign-in method → enable **Email/Password**; add your user.
 2. Create the **Firestore** database.
-3. **Publish `firestore.rules` to the correct project.** This repository is configured for Firebase project `factory-7faaa` (`.firebaserc` and `.env.local` must agree). In Firebase Console, select `factory-7faaa` → Firestore Database → Rules, paste the complete contents of `firestore.rules`, then click **Publish**. The rules already include authenticated read access to `activity_log`; if that collection still reports `permission-denied`, the deployed rules are outdated, the app is pointed at a different project, or the user is not signed in.
+3. **Publish `firestore.rules` to the correct project.** This repository is configured for Firebase project `factory-7faaa` (`.firebaserc` and `.env.local` must agree). In Firebase Console, select `factory-7faaa` → Firestore Database → Rules, paste the complete contents of `firestore.rules`, then click **Publish**. The rules grant signed-in users access to `facilities`, `facility_bills`, and `facility_payments` (including older/imported records), as well as authenticated read access to `activity_log`. If a collection still reports `permission-denied`, the deployed rules are outdated, the app is pointed at a different project, or the user is not signed in.
 
    Optional CLI deployment from the project folder (requires Firebase CLI login and project permissions):
    ```bash
-   npx firebase-tools deploy --only firestore:rules --project factory-7faaa
+   npm run deploy:rules
    ```
 4. Authentication → Settings → Authorized domains → add your Netlify domain.
 
@@ -91,7 +91,7 @@ Totals are **never stored**; they are always recomputed from these records, so e
 ## Workers, salary and advances
 
 - **Present** = the worker is named (Worker 1 or Worker 2) on a production entry that date. One present day = one day's pay.
-- **Overtime** = the same worker covers **both** shifts on one date (for example a colleague didn't come). That date pays 1 day + 1 overtime shift. Overtime rate (default 300) and days per month (default 30) are in Settings.
+- **Overtime** = the same worker covers **both** shifts on one date (for example a colleague didn't come), **or** is picked as **both Worker 1 and Worker 2** on one production entry (a full 12 hours, then stays on). Each extra slot pays one overtime shift. Overtime rate (default 300) and days per month (default 30) are in Settings.
 - **Daily rate** = monthly salary ÷ days per month, or the per-day wage if the worker is set up as "per day". Days before the joining date are ignored.
 - **Advances / salary payments** (Salary page) are deducted from what the worker has earned. If someone takes more than they earned it shows as **over-advance** (red, "Owes ...") and carries into the next months automatically.
 - **Finance:** staff payments count as money spent (cash), and staff pay *earned* counts against profit. Don't also enter salaries on the Expenses page (the dashboard warns if you do).
@@ -119,3 +119,28 @@ Added for real-world use:
 - **Backup**: Settings → Download backup gives every record as one JSON file.
 
 **Publish `firestore.rules` again** after updating (new: `staff_payments`, `activity_log`). The in-app connection check now tests `activity_log` directly rather than a separate diagnostics collection, so it reports the permission that the Activity Log page actually needs.
+
+
+## Third update: order form, client cards + story, same-name overtime, late tracking
+
+- **Order form**: every product is now its own card. Quantity, Price, Cost and Line total are four equal, large boxes (2 × 2 on phones). Number boxes have no spinner arrows and select their value on focus. The modal is wider, and Save/Cancel stay visible at the bottom on phones.
+- **Clients** (`/clients`): one card per client (billed, paid, due, and the products they ordered). A Cards / Table switch keeps the old table.
+- **Client page** (`/clients/[id]`): tabs for **Products** (every product the client bought: ordered, delivered, pending, value, price changes, per-order history, search), **Story** (dated timeline of orders, deliveries, payments, cancellations, grouped by month, filterable), Orders, Payments and Statement. Print statement still works from any tab.
+- **Same name twice = overtime**: Worker 1 and Worker 2 may now be the same person (Production Count and Edit Entry). Payroll counts that as 1 day + 1 overtime shift. Salary page and worker profile mark it ("×2").
+- **Arrival time / late tracking**: each worker on a production entry can have an "Arrived at" time (quick buttons: On time / Now). Late = more than *Late after (minutes)* in Settings (default 10) after the shift start; night shifts crossing midnight are handled. Old entries without a time are simply "no arrival time" and are never counted late.
+- **Worker profiles** (`/workers/[id]`): own punctuality section (late count, on-time %, average and longest late, rank, chart, arrival list, 30 days / 90 days / all time) and an overtime-days list. The Workers page shows a "Who comes late (last 30 days)" ranking and a Late column.
+- **Responsiveness**: 16 px inputs on phones (no iOS zoom), 44 px touch targets, dvh modals with safe-area padding, scrollable tab bars, card layouts on small screens, roomier Production Count rows.
+
+No Firestore rules change is needed. New optional fields on `production_logs`: `worker1_in`, `worker2_in` ("HH:MM"). New setting: `late_grace_minutes`.
+
+## Fourth update: Rent & Electricity (Facilities)
+
+New sidebar item **Premises → Rent & Electricity** (`/facilities`).
+
+- **Places**: factory rent, godown (warehouse), staff room rent, electricity meters, and "other" (gas, water, internet). Each has landlord/provider, phone, monthly amount, due day (1–28), deposit, start date, status.
+- **Rent bills**: press **Create bills** once a month (or for all months since a place started). It never creates a month twice. Add one-off bills with **Add bill**.
+- **Pay**: pay a specific bill, or leave it on "oldest unpaid first". Overpaying becomes an advance. Part payments are tracked (paid / part paid / unpaid / overdue).
+- **Electricity**: add a **recharge** (amount, demand charge, meter charge, units, source Local/Official, paid by). Energy bought = amount − charges. Per-meter monthly chart with green/red change vs the month before. Recharges are paid on the spot ("Paid now" is on by default).
+- **Sync into the rest of the app (automatic)**: a bill is a cost in **Net profit** when billed; a payment is cash out in **Available cash / Money spent** when paid. It also appears on the Dashboard feed, Finance (money-out rows), Analytics (new "Rent & elec." column) and the Settings backup. Overdue bills raise a dashboard alert. If you also enter "Rent" or "Utility" under Expenses, an alert warns about double counting.
+- **Sync & import tools** (bottom of the Facilities page): export to Excel, export/import a JSON **sync file** (adds only records not already present), and import an electricity **recharge sheet** (.xlsx / .csv with Date, Meter, Amount, Demand, Meter charge, Units, Paid by, Source). Importing the same sheet twice is safe.
+- **Firestore rules**: copy `firestore.rules` (three new collections: `facilities`, `facility_bills`, `facility_payments`) into the Firebase console and publish.

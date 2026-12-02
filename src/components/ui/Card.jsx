@@ -11,7 +11,7 @@ function Card({ className, ...props }) {
 }
 function CardHeader({ className, ...props }) {
   return <div
-    className={cn("flex items-center justify-between px-5 py-4 border-b border-steel-100 dark:border-steel-700", className)}
+    className={cn("flex flex-wrap items-center justify-between gap-2 px-4 py-3.5 sm:px-5 sm:py-4 border-b border-steel-100 dark:border-steel-700", className)}
     {...props}
   />;
 }
@@ -22,7 +22,7 @@ function CardTitle({ className, ...props }) {
   />;
 }
 function CardBody({ className, ...props }) {
-  return <div className={cn("p-5", className)} {...props} />;
+  return <div className={cn("p-4 sm:p-5", className)} {...props} />;
 }
 export {
   Card,

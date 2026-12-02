@@ -169,10 +169,10 @@ export function OrderFormModal({ open, onClose, order, clientId = "", onSaved })
 
   return (
     <>
-      <Modal open={open} onClose={onClose} title={order ? `Edit Order ${order.order_no ?? ""}` : "New Order"} size="xl">
+      <Modal open={open} onClose={onClose} title={order ? `Edit Order ${order.order_no ?? ""}` : "New Order"} size="2xl">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-4">
-            <div className="md:col-span-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="sm:col-span-2">
               <Label>Client *</Label>
               <div className="flex gap-2">
                 <Select {...register("client_id")} error={errors.client_id?.message}>
@@ -199,64 +199,79 @@ export function OrderFormModal({ open, onClose, order, clientId = "", onSaved })
           <div>
             <div className="mb-2 flex items-center justify-between">
               <Label className="mb-0">Products *</Label>
-              <Button type="button" size="sm" variant="secondary" onClick={() => append(blankItem())}><Plus className="h-3.5 w-3.5" /> Add product</Button>
+              <span className="text-xs text-steel-400">{fields.length} {fields.length === 1 ? "item" : "items"} · {formatCurrency(totals.subtotal, cur)}</span>
             </div>
             {errors.items?.message && <p className="mb-2 text-xs text-danger">{errors.items.message}</p>}
             <div className="space-y-3">
               {fields.map((field, index) => {
                 const row = items?.[index] ?? {};
                 const line = n(row.qty) * n(row.unit_price);
+                const lineProfit = line - n(row.qty) * n(row.unit_cost);
                 const locked = n(row.delivered_qty) > 0;
                 const e = errors.items?.[index];
                 return (
-                  <div key={field.id} className="rounded-lg border border-steel-100 p-3 dark:border-steel-700">
-                    <div className="grid grid-cols-2 gap-3 md:grid-cols-12">
-                      <div className="col-span-2 md:col-span-3">
+                  <div key={field.id} className="rounded-xl border border-steel-200 bg-white p-3 shadow-sm dark:border-steel-700 dark:bg-steel-800/60 sm:p-4">
+                    <div className="mb-3 flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-instrument-500/10 px-2.5 py-0.5 text-xs font-bold text-instrument-600 dark:text-instrument-400">Product {index + 1}</span>
+                      <Button
+                        type="button" variant="ghost" size="sm"
+                        onClick={() => fields.length > 1 && remove(index)}
+                        disabled={fields.length === 1 || locked}
+                        title={locked ? "Already partly delivered, can't remove" : "Remove this product"}
+                        aria-label="Remove product"
+                      >
+                        <Trash2 className="h-4 w-4 text-danger" /> <span className="text-danger">Remove</span>
+                      </Button>
+                    </div>
+
+                    {/* Row 1: which product */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-5">
+                      <div className="sm:col-span-2">
                         <Label>Product</Label>
                         <Select {...register(`items.${index}.product_id`, { onChange: (ev) => pickProduct(index, ev.target.value) })}>
                           <option value="">Custom item</option>
                           {data.products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                         </Select>
                       </div>
-                      <div className="col-span-2 md:col-span-3">
+                      <div className="sm:col-span-3">
                         <Label>Item name *</Label>
                         <Input {...register(`items.${index}.name`)} error={e?.name?.message} placeholder="What is being sold" />
                       </div>
-                      <div className="md:col-span-2">
-                        <Label>Qty *</Label>
-                        <Input type="number" min="0" step="any" inputMode="decimal" {...register(`items.${index}.qty`)} error={e?.qty?.message} />
+                    </div>
+
+                    {/* Row 2: the numbers. Four equal, roomy boxes (2x2 on phones). */}
+                    <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+                      <div>
+                        <Label>Quantity *</Label>
+                        <Input type="number" min="0" step="any" inputMode="decimal" className="h-12 text-right font-mono text-base font-semibold" {...register(`items.${index}.qty`)} error={e?.qty?.message} />
                       </div>
-                      <div className="md:col-span-2">
-                        <Label>Price / unit</Label>
-                        <Input type="number" min="0" step="0.01" inputMode="decimal" {...register(`items.${index}.unit_price`)} error={e?.unit_price?.message} />
+                      <div>
+                        <Label>Price / unit ({cur})</Label>
+                        <Input type="number" min="0" step="0.01" inputMode="decimal" className="h-12 text-right font-mono text-base font-semibold" {...register(`items.${index}.unit_price`)} error={e?.unit_price?.message} />
                       </div>
-                      <div className="md:col-span-2">
-                        <Label>Cost / unit</Label>
-                        <Input type="number" min="0" step="0.01" inputMode="decimal" {...register(`items.${index}.unit_cost`)} error={e?.unit_cost?.message} />
+                      <div>
+                        <Label>Cost / unit ({cur})</Label>
+                        <Input type="number" min="0" step="0.01" inputMode="decimal" className="h-12 text-right font-mono text-base" {...register(`items.${index}.unit_cost`)} error={e?.unit_cost?.message} />
                       </div>
-                      <div className="col-span-2 md:col-span-8">
-                        <Label>Customization / notes</Label>
-                        <Input {...register(`items.${index}.customization`)} placeholder="Size, colour, design, text to print…" />
-                      </div>
-                      <div className="md:col-span-3">
+                      <div>
                         <Label>Line total</Label>
-                        <p className="rounded-lg bg-steel-50 px-3 py-2.5 text-right font-mono text-sm dark:bg-steel-900">{formatCurrency(line, cur)}</p>
-                      </div>
-                      <div className="flex items-end justify-end md:col-span-1">
-                        <Button
-                          type="button" variant="ghost" size="sm"
-                          onClick={() => fields.length > 1 && remove(index)}
-                          disabled={fields.length === 1 || locked}
-                          title={locked ? "Already partly delivered, can't remove" : "Remove this product"}
-                          aria-label="Remove product"
-                        >
-                          <Trash2 className="h-4 w-4 text-danger" />
-                        </Button>
+                        <div className="flex h-12 flex-col items-end justify-center rounded-lg bg-steel-50 px-3 dark:bg-steel-900">
+                          <span className="font-mono text-base font-bold leading-tight">{formatCurrency(line, cur)}</span>
+                          {n(row.unit_cost) > 0 && <span className={`font-mono text-[11px] leading-tight ${lineProfit < 0 ? "text-danger" : "text-steel-400"}`}>profit {formatCurrency(lineProfit, cur)}</span>}
+                        </div>
                       </div>
                     </div>
+
+                    {/* Row 3: free text */}
+                    <div className="mt-3">
+                      <Label>Customization / notes</Label>
+                      <Input {...register(`items.${index}.customization`)} placeholder="Size, colour, design, text to print…" />
+                    </div>
+                    {locked && <p className="mt-2 text-xs text-steel-400">{n(row.delivered_qty)} already delivered, so the quantity can't go below that.</p>}
                   </div>
                 );
               })}
+              <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={() => append(blankItem())}><Plus className="h-4 w-4" /> Add another product</Button>
             </div>
           </div>
 
@@ -326,7 +341,7 @@ export function OrderFormModal({ open, onClose, order, clientId = "", onSaved })
             </div>
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-steel-100 pt-4 dark:border-steel-700">
+          <div className="sticky bottom-0 -mx-4 -mb-4 flex flex-col-reverse gap-2 border-t border-steel-100 bg-white px-4 py-3 dark:border-steel-700 dark:bg-steel-800 sm:static sm:mx-0 sm:mb-0 sm:flex-row sm:justify-end sm:bg-transparent sm:px-0 sm:pb-0 dark:sm:bg-transparent">
             <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
             <Button type="submit" loading={isSubmitting}>{order ? "Save Changes" : "Create Order"}</Button>
           </div>

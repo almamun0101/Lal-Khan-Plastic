@@ -24,7 +24,7 @@ export default function AnalyticsPage() {
   const [period, setPeriod] = useState("monthly");
 
   const series = useMemo(
-    () => (today ? buildSeries({ orders: data.sales_orders, payments: data.payments, expenses: data.expenses, workers: data.workers, logs: data.production_logs, staffPayments: data.staff_payments, settings, today, period, weekStart: settings.week_starts_on }) : []),
+    () => (today ? buildSeries({ orders: data.sales_orders, payments: data.payments, expenses: data.expenses, workers: data.workers, logs: data.production_logs, staffPayments: data.staff_payments, facilityBills: data.facility_bills, facilityPayments: data.facility_payments, settings, today, period, weekStart: settings.week_starts_on }) : []),
     [data, today, period, settings.week_starts_on]
   );
   const sum = (k) => series.reduce((s, r) => s + r[k], 0);
@@ -34,7 +34,7 @@ export default function AnalyticsPage() {
   const topProducts = [...biz.productStats].filter((p) => p.revenue > 0).sort((a, b) => b.revenue - a.revenue).slice(0, 8);
 
   function exportExcel() {
-    const rows = series.map((r) => ({ Period: r.key, Sales: r.sales, Received: r.received, Expenses: r.expenses, "Delivery cost": r.deliveryCost, "Staff cost": r.staffEarned, "Product cost": r.productCost, Profit: r.profit, "Net cash flow": r.net, Outstanding: r.outstanding, Orders: r.orders }));
+    const rows = series.map((r) => ({ Period: r.key, Sales: r.sales, Received: r.received, Expenses: r.expenses, "Delivery cost": r.deliveryCost, "Staff cost": r.staffEarned, "Rent & electricity": r.facilityCost, "Product cost": r.productCost, Profit: r.profit, "Net cash flow": r.net, Outstanding: r.outstanding, Orders: r.orders }));
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), label);
     XLSX.writeFile(wb, `analytics_${period}.xlsx`);
@@ -110,7 +110,7 @@ export default function AnalyticsPage() {
         <CardBody className="overflow-x-auto p-0">
           <table className="w-full text-sm">
             <thead className="bg-steel-50 text-left text-xs uppercase tracking-wide text-steel-400 dark:bg-steel-900">
-              <tr><th className="px-4 py-3">Period</th><th className="px-4 py-3 text-right">Orders</th><th className="px-4 py-3 text-right">Sales</th><th className="px-4 py-3 text-right">Received</th><th className="px-4 py-3 text-right">Expenses</th><th className="px-4 py-3 text-right">Delivery</th><th className="px-4 py-3 text-right">Staff cost</th><th className="px-4 py-3 text-right">Profit</th><th className="px-4 py-3 text-right">Outstanding</th></tr>
+              <tr><th className="px-4 py-3">Period</th><th className="px-4 py-3 text-right">Orders</th><th className="px-4 py-3 text-right">Sales</th><th className="px-4 py-3 text-right">Received</th><th className="px-4 py-3 text-right">Expenses</th><th className="px-4 py-3 text-right">Delivery</th><th className="px-4 py-3 text-right">Staff cost</th><th className="px-4 py-3 text-right">Rent &amp; elec.</th><th className="px-4 py-3 text-right">Profit</th><th className="px-4 py-3 text-right">Outstanding</th></tr>
             </thead>
             <tbody>
               {[...series].reverse().map((r) => (
@@ -122,6 +122,7 @@ export default function AnalyticsPage() {
                   <td className="px-4 py-2.5 text-right font-mono text-danger">{fmt(r.expenses)}</td>
                   <td className="px-4 py-2.5 text-right font-mono text-danger">{fmt(r.deliveryCost)}</td>
                   <td className="px-4 py-2.5 text-right font-mono text-danger">{fmt(r.staffEarned)}</td>
+                  <td className="px-4 py-2.5 text-right font-mono text-danger">{fmt(r.facilityCost)}</td>
                   <td className={`px-4 py-2.5 text-right font-mono font-semibold ${r.profit < 0 ? "text-danger" : ""}`}>{fmt(r.profit)}</td>
                   <td className="px-4 py-2.5 text-right font-mono">{fmt(r.outstanding)}</td>
                 </tr>

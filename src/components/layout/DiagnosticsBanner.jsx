@@ -32,8 +32,9 @@ export function DiagnosticsBanner() {
   }, []);
 
   const failedCollections = Object.keys(errors);
-  const diagFailures = diag ? ["auth", "read", "write"].filter((k) => diag[k] && !diag[k].ok) : [];
-  if ((failedCollections.length === 0 && diagFailures.length === 0) || dismissed) return null;
+  const diagFailures = diag ? ["auth", "project", "read", "write"].filter((k) => diag[k] && !diag[k].ok) : [];
+  const collectionFailures = diag ? Object.entries(diag.collectionReads ?? {}).filter(([, result]) => !result.ok) : [];
+  if ((failedCollections.length === 0 && diagFailures.length === 0 && collectionFailures.length === 0) || dismissed) return null;
 
   const firstErr = errors[failedCollections[0]];
   return (
@@ -53,6 +54,12 @@ export function DiagnosticsBanner() {
               <p key={key}>
                 <span className="font-mono text-xs uppercase text-steel-400">{key}: </span>
                 {diag[key].message}
+              </p>
+            ))}
+            {collectionFailures.map(([name, result]) => (
+              <p key={name}>
+                <span className="font-mono text-xs uppercase text-steel-400">{name}: </span>
+                {result.message}
               </p>
             ))}
           </div>

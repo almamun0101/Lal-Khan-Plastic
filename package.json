@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "node --test tests/finance.test.mjs tests/payroll.test.mjs"
+    "test": "node --test tests/finance.test.mjs tests/payroll.test.mjs tests/client-story.test.mjs tests/facilities.test.mjs",
+    "deploy:rules": "npx --yes firebase-tools deploy --only firestore:rules --project factory-7faaa"
   },
   "dependencies": {
     "next": "15.5.20",

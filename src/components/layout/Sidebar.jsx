@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard, ClipboardList, ListChecks, Users, Cog, Package, FileBarChart, Settings, Factory,
-  ListOrdered, CalendarDays, TrendingUp, Receipt, X, UserRound, ShoppingCart, Wallet, Landmark, BarChart3, Gauge, Layers, CalendarRange, HandCoins, History,
+  ListOrdered, CalendarDays, TrendingUp, Receipt, X, UserRound, ShoppingCart, Wallet, Landmark, BarChart3, Gauge, Layers, CalendarRange, HandCoins, History, Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +37,10 @@ const groups = [
       { href: "/income", label: "Production Value", icon: TrendingUp },
       { href: "/reports", label: "Production Reports", icon: FileBarChart },
     ],
+  },
+  {
+    title: "Premises",
+    items: [{ href: "/facilities", label: "Rent & Electricity", icon: Building2 }],
   },
   {
     title: "Team",

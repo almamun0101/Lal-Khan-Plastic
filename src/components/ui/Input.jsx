@@ -6,9 +6,19 @@ const base =
   "border-steel-200 focus:border-instrument-500 focus:outline-none focus:ring-2 focus:ring-instrument-500/20 " +
   "dark:bg-steel-900 dark:text-steel-100 dark:border-steel-600 dark:placeholder:text-steel-500 disabled:opacity-60";
 
-const Input = forwardRef(({ className, error, ...props }, ref) => (
+// Number fields select their whole value on focus, so tapping a "0" and typing
+// replaces it instead of producing "05000".
+const Input = forwardRef(({ className, error, onFocus, ...props }, ref) => (
   <div className="w-full">
-    <input ref={ref} className={cn(base, error && "border-danger focus:border-danger focus:ring-danger/20", className)} {...props} />
+    <input
+      ref={ref}
+      className={cn(base, error && "border-danger focus:border-danger focus:ring-danger/20", className)}
+      onFocus={(e) => {
+        if (props.type === "number") e.target.select();
+        onFocus?.(e);
+      }}
+      {...props}
+    />
     {error && <p className="mt-1 text-xs text-danger">{error}</p>}
   </div>
 ));

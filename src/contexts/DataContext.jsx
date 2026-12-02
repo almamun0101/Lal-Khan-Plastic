@@ -37,6 +37,9 @@ const SORTERS = {
   expenses: byDateDesc,
   payments: byDateDesc,
   staff_payments: byDateDesc,
+  facilities: byName,
+  facility_bills: byDateDesc,
+  facility_payments: byDateDesc,
   activity_log: (a, b) => num(b.at) - num(a.at),
   sales_orders: (a, b) => {
     const da = a.order_date ?? "";
@@ -78,14 +81,14 @@ function DataProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    if (!user) {
-      setStore({});
-      setLoaded({});
-      setErrors({});
-      setPending({});
-      return;
-    }
+    // Never carry a previous user's cached records or listener status into a
+    // new session. This also ensures a newly signed-in account gets fresh reads.
+    setStore({});
+    setLoaded({});
     setErrors({});
+    setPending({});
+    setFromCache({});
+    if (!user) return;
     const unsubs = NAMES.map((name) =>
       onSnapshot(
         collection(db, name),
@@ -132,6 +135,9 @@ function DataProvider({ children }) {
         products: data.products,
         workers: data.workers,
         staffPayments: data.staff_payments,
+        facilities: data.facilities,
+        facilityBills: data.facility_bills,
+        facilityPayments: data.facility_payments,
         settings,
         today: today ?? "",
       }),
@@ -144,6 +150,7 @@ function DataProvider({ children }) {
       productById: new Map(data.products.map((p) => [p.id, p])),
       machineById: new Map(data.machines.map((m) => [m.id, m])),
       workerById: new Map(data.workers.map((w) => [w.id, w])),
+      facilityById: new Map(data.facilities.map((f) => [f.id, f])),
     }),
     [data]
   );

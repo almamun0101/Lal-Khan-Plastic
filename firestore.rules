@@ -54,6 +54,22 @@ service cloud.firestore {
         && request.resource.data.date is string;
     }
 
+    // Rent (factory, godown, staff room) and electricity. These collections
+    // also accept older/imported records with optional fields, so keep the same
+    // authenticated-operator policy as the production collections below rather
+    // than rejecting legitimate legacy documents on shape validation.
+    match /facilities/{id} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /facility_bills/{id} {
+      allow read, write: if isSignedIn();
+    }
+
+    match /facility_payments/{id} {
+      allow read, write: if isSignedIn();
+    }
+
     match /expenses/{id} {
       allow read, delete: if isSignedIn();
       allow create, update: if isSignedIn()

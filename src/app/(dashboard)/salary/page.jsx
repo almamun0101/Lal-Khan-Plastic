@@ -160,12 +160,12 @@ export default function SalaryPage() {
                               {r.days.length === 0 && <p className="text-sm text-steel-400">No duty this month.</p>}
                               <div className="flex flex-wrap gap-1.5">
                                 {r.days.map((d) => (
-                                  <span key={d.date} className={`rounded-md border px-2 py-1 text-xs ${d.ot ? "border-gauge-400 bg-gauge-50 text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300" : "border-steel-200 dark:border-steel-700"}`} title={d.ot ? "Covered both shifts: overtime" : d.shifts.join(", ")}>
-                                    {Number(d.date.slice(8))} · {d.shifts.map((s) => (s === "day" ? "D" : "N")).join("+")}{d.ot ? ` · OT ${fmt(d.otPay)}` : ""}
+                                  <span key={d.date} className={`rounded-md border px-2 py-1 text-xs ${d.ot ? "border-gauge-400 bg-gauge-50 text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300" : "border-steel-200 dark:border-steel-700"}`} title={d.ot ? (d.doubled.length ? "Same person in both worker slots: overtime" : "Covered both shifts: overtime") : d.shifts.join(", ")}>
+                                    {Number(d.date.slice(8))} · {d.shifts.map((s) => (s === "day" ? "D" : "N") + (d.doubled.includes(s) ? "×2" : "")).join("+")}{d.ot ? ` · OT ${fmt(d.otPay)}` : ""}
                                   </span>
                                 ))}
                               </div>
-                              <p className="mt-2 text-[11px] text-steel-400">D = day shift, N = night shift. Highlighted = covered both shifts that date (1 day + overtime).</p>
+                              <p className="mt-2 text-[11px] text-steel-400">D = day shift, N = night shift. Highlighted = overtime: covered both shifts that date, or entered as both Worker 1 and Worker 2 (×2) on one entry.</p>
                             </div>
                             <div>
                               <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-steel-400">Advances and payments this month</p>
@@ -219,7 +219,7 @@ export default function SalaryPage() {
       <div className="no-print rounded-lg bg-steel-50 p-4 text-xs leading-relaxed text-steel-500 dark:bg-steel-900 dark:text-steel-400">
         <p className="mb-1 font-semibold text-steel-600 dark:text-steel-300">How this is worked out</p>
         A worker is <strong>present</strong> on a date when they are named on a production entry. Present = one day's pay (monthly salary ÷ {settings.salary_days_per_month}).
-        If a worker covers <strong>both shifts</strong> on the same date (for example because a colleague didn't come), the second shift is <strong>overtime</strong> at {fmt(settings.overtime_rate)} per shift.
+        If a worker covers <strong>both shifts</strong> on the same date (for example because a colleague didn't come), or is entered as <strong>both Worker 1 and Worker 2</strong> on one entry, the extra shift is <strong>overtime</strong> at {fmt(settings.overtime_rate)} per shift.
         Advances and salary payments are deducted. If a worker took more than they earned, the difference shows as an <strong>over-advance</strong> and is deducted from the following months. You can change the overtime rate and days per month in <Link href="/settings" className="underline">Settings</Link>.
       </div>
 

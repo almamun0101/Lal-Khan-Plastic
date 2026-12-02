@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { Badge } from "@/components/ui/Badge";
+import { ArrivalTag } from "@/components/business/ArrivalTag";
 import { SkeletonRow } from "@/components/ui/Skeleton";
 const PAGE_SIZE = 10;
 function ProductionLogsPage() {
@@ -40,18 +42,20 @@ function ProductionLogsPage() {
       shift: log.shift,
       machine_id: log.machine_id,
       worker1_id: log.worker1_id,
-      worker2_id: log.worker2_id
+      worker2_id: log.worker2_id,
+      worker1_in: log.worker1_in ?? "",
+      worker2_in: log.worker2_in ?? ""
     });
   }
   async function handleSaveEdit() {
     if (!editing || !editDraft) return;
-    if (editDraft.worker1_id === editDraft.worker2_id) {
-      toast.error("Worker 1 and Worker 2 must be different");
+    if (!editDraft.worker1_id || !editDraft.worker2_id) {
+      toast.error("Select both workers (the same person twice is allowed and counts as overtime)");
       return;
     }
     setBusy(true);
     try {
-      notifySaved(await updateDocById("production_logs", editing.id, { date: editDraft.date, shift: editDraft.shift, worker1_id: editDraft.worker1_id, worker2_id: editDraft.worker2_id, updated_at: Date.now() }), "Entry updated");
+      notifySaved(await updateDocById("production_logs", editing.id, { date: editDraft.date, shift: editDraft.shift, worker1_id: editDraft.worker1_id, worker2_id: editDraft.worker2_id, worker1_in: editDraft.worker1_in || "", worker2_in: editDraft.worker2_in || "", updated_at: Date.now() }), "Entry updated");
       setEditing(null);
       setEditDraft(null);
     } catch (err) {
@@ -151,8 +155,14 @@ function ProductionLogsPage() {
                   <td className="px-4 py-3">{formatDate(log.date)}</td>
                   <td className="px-4 py-3 capitalize">{log.shift}</td>
                   <td className="px-4 py-3">{machineMap.get(log.machine_id)?.name ?? "\u2014"}</td>
-                  <td className="px-4 py-3">{workerMap.get(log.worker1_id)?.name ?? "\u2014"}</td>
-                  <td className="px-4 py-3">{workerMap.get(log.worker2_id)?.name ?? "\u2014"}</td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{workerMap.get(log.worker1_id)?.name ?? "\u2014"}</p>
+                    <ArrivalTag time={log.worker1_in} shift={log.shift} settings={settings} />
+                  </td>
+                  <td className="px-4 py-3">
+                    <p className="font-medium">{workerMap.get(log.worker2_id)?.name ?? "\u2014"}{log.worker1_id && log.worker1_id === log.worker2_id && <Badge tone="amber" className="ml-1.5">OT: same person</Badge>}</p>
+                    <ArrivalTag time={log.worker2_in} shift={log.shift} settings={settings} />
+                  </td>
                   <td className="px-4 py-3">{log.operator_name}</td>
                   <td className="px-4 py-3 text-right font-mono">{log.total_quantity}</td>
                   <td className="px-4 py-3 text-right font-mono">{formatCurrency(log.total_bill, settings.currency)}</td>
@@ -194,8 +204,9 @@ function ProductionLogsPage() {
               <div><p className="text-xs text-steel-400">Shift</p><p className="font-medium capitalize">{viewing.shift}</p></div>
               <div><p className="text-xs text-steel-400">Machine</p><p className="font-medium">{machineMap.get(viewing.machine_id)?.name ?? "\u2014"}</p></div>
               <div><p className="text-xs text-steel-400">Operator</p><p className="font-medium">{viewing.operator_name}</p></div>
-              <div><p className="text-xs text-steel-400">Worker 1</p><p className="font-medium">{workerMap.get(viewing.worker1_id)?.name ?? "\u2014"}</p></div>
-              <div><p className="text-xs text-steel-400">Worker 2</p><p className="font-medium">{workerMap.get(viewing.worker2_id)?.name ?? "\u2014"}</p></div>
+              <div><p className="text-xs text-steel-400">Worker 1</p><p className="font-medium">{workerMap.get(viewing.worker1_id)?.name ?? "\u2014"}</p><ArrivalTag time={viewing.worker1_in} shift={viewing.shift} settings={settings} /></div>
+              <div><p className="text-xs text-steel-400">Worker 2</p><p className="font-medium">{workerMap.get(viewing.worker2_id)?.name ?? "\u2014"}</p><ArrivalTag time={viewing.worker2_in} shift={viewing.shift} settings={settings} /></div>
+              {viewing.worker1_id && viewing.worker1_id === viewing.worker2_id && <p className="col-span-2 rounded-lg bg-gauge-50 px-3 py-2 text-xs text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300">Same person in both slots: counted as 1 day + 1 overtime shift.</p>}
             </div>
             <div className="rounded-lg border border-steel-100 dark:border-steel-700">
               <table className="w-full text-sm">
@@ -227,7 +238,7 @@ function ProductionLogsPage() {
       <Modal open={!!editing} onClose={() => {
     setEditing(null);
     setEditDraft(null);
-  }} title="Edit Entry" size="md">
+  }} title="Edit Entry" size="lg">
         {editDraft && <div className="space-y-4">
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -249,20 +260,27 @@ function ProductionLogsPage() {
               </Select>
               <p className="mt-1 text-xs text-steel-400">The machine can't be changed after saving; it would break the running counter. Delete and re-enter the entry instead.</p>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-steel-500">Worker 1</label>
                 <Select value={editDraft.worker1_id} onChange={(e) => setEditDraft({ ...editDraft, worker1_id: e.target.value })}>
                   {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </Select>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-steel-400">Arrived at</label>
+                <Input type="time" value={editDraft.worker1_in} onChange={(e) => setEditDraft({ ...editDraft, worker1_in: e.target.value })} />
+                <ArrivalTag time={editDraft.worker1_in} shift={editDraft.shift} settings={settings} showTime={false} />
               </div>
-              <div>
+              <div className="space-y-2">
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-steel-500">Worker 2</label>
                 <Select value={editDraft.worker2_id} onChange={(e) => setEditDraft({ ...editDraft, worker2_id: e.target.value })}>
                   {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
                 </Select>
+                <label className="block text-[11px] font-semibold uppercase tracking-wide text-steel-400">Arrived at</label>
+                <Input type="time" value={editDraft.worker2_in} onChange={(e) => setEditDraft({ ...editDraft, worker2_in: e.target.value })} />
+                <ArrivalTag time={editDraft.worker2_in} shift={editDraft.shift} settings={settings} showTime={false} />
               </div>
             </div>
+            {editDraft.worker1_id && editDraft.worker1_id === editDraft.worker2_id && <p className="rounded-lg bg-gauge-50 px-3 py-2 text-xs text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300">Same person in both slots: counted as 1 day + 1 overtime shift.</p>}
             <p className="text-xs text-steel-400">
               To change products or quantities, delete this entry and log a new one — that keeps the bill calculation accurate.
             </p>

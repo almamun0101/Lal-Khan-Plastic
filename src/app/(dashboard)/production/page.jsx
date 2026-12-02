@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm, useFieldArray, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Plus, Trash2, Save, Sparkles, Gauge } from "lucide-react";
+import { Plus, Trash2, Save, Sparkles, Gauge, Users, Repeat } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
 import { useSettings } from "@/contexts/SettingsContext";
@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Input, Label } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
+import { ArrivalTag } from "@/components/business/ArrivalTag";
 
 const EMPTY_ITEMS = [{ product_id: "", count: 0, reset: false }];
 
@@ -41,6 +42,31 @@ function OrderBox({ order, hasSelection, produced, logs, productMap, className =
         </span>
       </div>
       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-steel-200 dark:bg-steel-700"><div className="h-full rounded-full bg-instrument-500" style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
+const pad2 = (n) => String(n).padStart(2, "0");
+
+// "Arrived at" time box with one-tap On time / Now buttons and a live late badge.
+function ArrivalField({ name, register, setValue, value, shift, settings, error }) {
+  const start = (shift === "night" ? settings.night_shift_start : settings.day_shift_start) || (shift === "night" ? "21:00" : "09:00");
+  const put = (v) => setValue(name, v, { shouldDirty: true, shouldValidate: true });
+  const now = () => {
+    const d = new Date();
+    return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  };
+  const chip = "rounded-full border border-steel-200 px-2.5 py-1 text-xs font-medium text-steel-600 hover:border-instrument-500 hover:text-instrument-600 dark:border-steel-600 dark:text-steel-300";
+  return (
+    <div>
+      <Label>Arrived at</Label>
+      <Input type="time" {...register(name)} error={error} />
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <button type="button" className={chip} onClick={() => put(start)}>On time ({start})</button>
+        <button type="button" className={chip} onClick={() => put(now())}>Now</button>
+        {value && <button type="button" className={chip} onClick={() => put("")}>Clear</button>}
+      </div>
+      <div className="mt-2 min-h-[1.5rem]"><ArrivalTag time={value} shift={shift} settings={settings} showTime={false} /></div>
     </div>
   );
 }
@@ -88,6 +114,8 @@ export default function ProductionEntryPage() {
       machine_id: "",
       worker1_id: "",
       worker2_id: "",
+      worker1_in: "",
+      worker2_in: "",
       items: EMPTY_ITEMS,
     },
   });
@@ -99,6 +127,9 @@ export default function ProductionEntryPage() {
   const entryDate = watch("date");
   const w1 = watch("worker1_id");
   const w2 = watch("worker2_id");
+  const w1in = watch("worker1_in");
+  const w2in = watch("worker2_in");
+  const sameWorker = !!w1 && w1 === w2;
 
 
   // Pre-fill the crew with whoever was on this machine last time (same shift if
@@ -125,16 +156,20 @@ export default function ProductionEntryPage() {
   const priceMap = useMemo(() => new Map(products.map((p) => [p.id, p.price_per_piece])), [products]);
   const machineMap = useMemo(() => new Map(machines.map((m) => [m.id, m])), [machines]);
 
-  // Heads-up notes about the crew: covering the other shift the same date is
-  // overtime; being on two machines in one shift is a likely mistake.
+  // Heads-up notes about the crew: covering the other shift the same date, or filling
+  // both worker slots, is overtime; being on two machines in one shift is a likely mistake.
   const dutyNotes = useMemo(() => {
     const notes = [];
     if (!entryDate) return notes;
-    const ot = settings.overtime_rate;
-    [w1, w2].filter(Boolean).forEach((id) => {
+    const ot = formatCurrency(settings.overtime_rate, settings.currency);
+    if (w1 && w1 === w2) {
+      const name = allWorkers.find((w) => w.id === w1)?.name ?? "This worker";
+      notes.push(`${name} is entered as both Worker 1 and Worker 2, so this counts as 1 day + 1 overtime shift (${ot}).`);
+    }
+    [...new Set([w1, w2].filter(Boolean))].forEach((id) => {
       const name = allWorkers.find((w) => w.id === id)?.name ?? "This worker";
       const sameDay = logs.filter((l) => l.date === entryDate && (l.worker1_id === id || l.worker2_id === id));
-      if (sameDay.some((l) => l.shift !== shift)) notes.push(`${name} is already on the ${shift === "day" ? "night" : "day"} shift on this date, so this shift counts as overtime (${formatCurrency(ot, settings.currency)}).`);
+      if (sameDay.some((l) => l.shift !== shift)) notes.push(`${name} is already on the ${shift === "day" ? "night" : "day"} shift on this date, so this shift counts as overtime (${ot}).`);
       const other = sameDay.find((l) => l.shift === shift && l.machine_id !== machineId);
       if (other) notes.push(`${name} is already on ${machineMap.get(other.machine_id)?.name ?? "another machine"} in this shift. Check that this isn't a mistake.`);
     });
@@ -207,6 +242,8 @@ export default function ProductionEntryPage() {
         machine_id: values.machine_id,
         worker1_id: values.worker1_id,
         worker2_id: values.worker2_id,
+        worker1_in: values.worker1_in || "",
+        worker2_in: values.worker2_in || "",
         operator_uid: user.uid,
         operator_name: user.email ?? "Operator",
         items: values.items.map((item, idx) => {
@@ -238,6 +275,8 @@ export default function ProductionEntryPage() {
         machine_id: "",
         worker1_id: "",
         worker2_id: "",
+        worker1_in: "",
+        worker2_in: "",
         items: EMPTY_ITEMS,
       });
     } catch (err) {
@@ -247,7 +286,7 @@ export default function ProductionEntryPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-4xl">
       <div className="mb-6">
         <h1 className="font-display text-2xl font-bold text-steel-800 dark:text-steel-50">Production Count</h1>
         <p className="mt-1 text-sm text-steel-500 dark:text-steel-400">
@@ -305,31 +344,41 @@ export default function ProductionEntryPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Crew</CardTitle>
+            <CardTitle><span className="inline-flex items-center gap-2"><Users className="h-4 w-4 text-instrument-500" /> Crew &amp; arrival time</span></CardTitle>
+            {sameWorker && <span className="inline-flex items-center gap-1.5 rounded-full bg-gauge-100 px-2.5 py-1 text-xs font-semibold text-gauge-700 dark:bg-gauge-900/30 dark:text-gauge-300"><Repeat className="h-3.5 w-3.5" /> Overtime: same person twice</span>}
           </CardHeader>
-          <CardBody className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-              <Label>Worker 1</Label>
-              <Select {...register("worker1_id", { onChange: () => { crewTouched.current = true; setCrewAuto(false); } })} error={errors.worker1_id?.message}>
-                <option value="">Select worker</option>
-                {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </Select>
+          <CardBody className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div className="space-y-3 rounded-xl border border-steel-100 p-3 dark:border-steel-700 sm:p-4">
+              <div>
+                <Label>Worker 1</Label>
+                <Select {...register("worker1_id", { onChange: () => { crewTouched.current = true; setCrewAuto(false); } })} error={errors.worker1_id?.message}>
+                  <option value="">Select worker</option>
+                  {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </Select>
+              </div>
+              <ArrivalField name="worker1_in" register={register} setValue={setValue} value={w1in} shift={shift} settings={settings} error={errors.worker1_in?.message} />
             </div>
-            <div>
-              <Label>Worker 2</Label>
-              <Select {...register("worker2_id", { onChange: () => { crewTouched.current = true; setCrewAuto(false); } })} error={errors.worker2_id?.message}>
-                <option value="">Select worker</option>
-                {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
-              </Select>
+            <div className="space-y-3 rounded-xl border border-steel-100 p-3 dark:border-steel-700 sm:p-4">
+              <div>
+                <Label>Worker 2</Label>
+                <Select {...register("worker2_id", { onChange: () => { crewTouched.current = true; setCrewAuto(false); } })} error={errors.worker2_id?.message}>
+                  <option value="">Select worker</option>
+                  {workers.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}
+                </Select>
+              </div>
+              <ArrivalField name="worker2_in" register={register} setValue={setValue} value={w2in} shift={shift} settings={settings} error={errors.worker2_in?.message} />
             </div>
-            <div>
+            <div className="md:col-span-2">
               <Label>Operator</Label>
-              <Input value={user?.email ?? ""} disabled className="opacity-70" />
+              <Input value={user?.email ?? ""} disabled className="opacity-70" readOnly />
             </div>
+            <p className="rounded-lg bg-steel-50 px-3 py-2 text-xs text-steel-500 dark:bg-steel-900 dark:text-steel-400 md:col-span-2">
+              If one person works the full 12 hours and then stays on, pick the <strong>same name for both Worker 1 and Worker 2</strong>. That counts as overtime. The arrival time is optional, but it is what shows who comes late on each worker's profile.
+            </p>
             {dutyNotes.map((n, i) => (
-              <p key={i} className="rounded-lg bg-gauge-50 px-3 py-2 text-xs text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300 sm:col-span-3">{n}</p>
+              <p key={i} className="rounded-lg bg-gauge-50 px-3 py-2 text-xs text-gauge-700 dark:bg-gauge-900/20 dark:text-gauge-300 md:col-span-2">{n}</p>
             ))}
-            {crewAuto && <p className="text-xs text-steel-400 sm:col-span-3">Filled in from the last entry on this machine. Change it if someone else is on duty today. Anyone named here is counted present for salary, and covering a second shift on the same date is counted as overtime.</p>}
+            {crewAuto && <p className="text-xs text-steel-400 md:col-span-2">Names filled in from the last entry on this machine. Change them if someone else is on duty today. Anyone named here is counted present for salary.</p>}
           </CardBody>
         </Card>
 
@@ -340,8 +389,8 @@ export default function ProductionEntryPage() {
           <CardBody className="space-y-3">
             {errors.items?.message && <p className="text-xs text-danger">{errors.items.message}</p>}
             {fields.map((field, index) => (
-              <div key={field.id} className="flex flex-col gap-3 rounded-lg border border-steel-100 p-3 dark:border-steel-700 sm:flex-row sm:flex-wrap sm:items-end">
-                <div className="min-w-[10rem] flex-1">
+              <div key={field.id} className="grid grid-cols-2 gap-3 rounded-xl border border-steel-100 p-3 dark:border-steel-700 sm:p-4 lg:grid-cols-12">
+                <div className="col-span-2 lg:col-span-4">
                   <Label>Product</Label>
                   <Select {...register(`items.${index}.product_id`)} error={errors.items?.[index]?.product_id?.message}>
                     <option value="">Select product</option>
@@ -350,49 +399,53 @@ export default function ProductionEntryPage() {
                     ))}
                   </Select>
                 </div>
-                <div className="w-full sm:w-28">
+                <div className="lg:col-span-2">
                   <Label>Starting Count</Label>
-                  <p className="rounded-lg bg-steel-50 px-3 py-2.5 font-mono text-sm text-steel-500 dark:bg-steel-900 dark:text-steel-400">
+                  <p className="flex h-11 items-center justify-end rounded-lg bg-steel-50 px-3 font-mono text-sm text-steel-500 dark:bg-steel-900 dark:text-steel-400 lg:h-[42px]">
                     {startCounts[index] ?? 0}
                   </p>
                 </div>
-                <div className="w-full sm:w-32">
+                <div className="lg:col-span-3">
                   <Label>Current Count</Label>
                   <Input
                     type="number"
                     min={0}
                     step="1"
+                    inputMode="numeric"
+                    className="text-right font-mono text-base font-semibold"
                     {...register(`items.${index}.count`)}
                     error={errors.items?.[index]?.count?.message}
                   />
                 </div>
-                <div className="w-full sm:w-32">
+                <div className="col-span-2 lg:col-span-3">
                   <Label>Difference (produced)</Label>
-                  <p className={`rounded-lg px-3 py-2.5 font-mono text-sm ${producedPerRow[index] < 0 ? "bg-danger/10 text-danger" : "bg-steel-50 text-steel-700 dark:bg-steel-900 dark:text-steel-200"}`}>
-                    {producedPerRow[index] ?? 0} pcs
-                  </p>
+                  <div className="flex items-center gap-2">
+                    <p className={`flex h-11 min-w-0 flex-1 items-center justify-end rounded-lg px-3 font-mono text-sm font-semibold lg:h-[42px] ${producedPerRow[index] < 0 ? "bg-danger/10 text-danger" : "bg-steel-50 text-steel-700 dark:bg-steel-900 dark:text-steel-200"}`}>
+                      {producedPerRow[index] ?? 0} pcs
+                    </p>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => fields.length > 1 && remove(index)}
+                      disabled={fields.length === 1}
+                      aria-label="Remove product row"
+                    >
+                      <Trash2 className="h-4 w-4 text-danger" />
+                    </Button>
+                  </div>
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => fields.length > 1 && remove(index)}
-                  disabled={fields.length === 1}
-                  aria-label="Remove product row"
-                >
-                  <Trash2 className="h-4 w-4 text-danger" />
-                </Button>
-                <label className="flex w-full items-center gap-2 text-xs text-steel-500 sm:basis-full">
-                  <input type="checkbox" {...register(`items.${index}.reset`)} />
+                <label className="col-span-2 flex items-center gap-2 text-xs text-steel-500 lg:col-span-12">
+                  <input type="checkbox" className="h-4 w-4" {...register(`items.${index}.reset`)} />
                   The machine counter was reset or replaced (start this reading from 0)
                 </label>
                 {producedPerRow[index] < 0 && !items?.[index]?.reset && (
-                  <p className="w-full rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger sm:basis-full">
+                  <p className="col-span-2 rounded-lg bg-danger/10 px-3 py-2 text-xs text-danger lg:col-span-12">
                     This is lower than the last reading ({startCounts[index]}). If the counter was reset or replaced, tick the box above. Otherwise check the number.
                   </p>
                 )}
                 <OrderBox
-                  className="w-full sm:basis-full"
+                  className="col-span-2 lg:col-span-12"
                   order={machineId && items?.[index]?.product_id ? getOpenOrder(orders, machineId, items[index].product_id) : null}
                   hasSelection={!!(machineId && items?.[index]?.product_id)}
                   produced={Math.max(0, producedPerRow[index] ?? 0)}
